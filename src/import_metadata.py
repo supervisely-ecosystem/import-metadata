@@ -3,6 +3,7 @@ import tarfile
 
 import supervisely_lib as sly
 from supervisely_lib.io.json import load_json_file
+from safe_archive import extract_archive
 
 my_app = sly.AppService()
 
@@ -48,22 +49,19 @@ def import_metadata(api: sly.Api, task_id, context, state, app_logger):
     storage_dir = my_app.data_dir
     if INPUT_PATH is None or INPUT_PATH.strip() == "":
         raise Exception("Please specify input path in modal window")
-    if not INPUT_PATH.endswith('.tar'):
-        archive_path = os.path.join(storage_dir, INPUT_PATH.strip('/') + ".tar")
-    else:
-        archive_path = os.path.join(storage_dir, INPUT_PATH.lstrip('/'))
+    archive_name = os.path.basename(INPUT_PATH.rstrip("/"))
+    if not archive_name.endswith(".tar"):
+        archive_name += ".tar"
+    archive_path = os.path.join(storage_dir, archive_name)
 
     try:
         api.file.download(TEAM_ID, INPUT_PATH, archive_path)
     except Exception as e:
         raise Exception("Can not download input data from Team files") from e
-    if tarfile.is_tarfile(archive_path):
-        with tarfile.open(archive_path) as archive:
-             extract_dir = os.path.join(storage_dir, INPUT_PATH.strip('/'))
-             extract_dir = os.path.abspath(os.path.join(os.path.dirname(extract_dir), '.'))
-             archive.extractall(extract_dir)
-    else:
+    if not tarfile.is_tarfile(archive_path):
         raise Exception(f"Archive {INPUT_PATH} is not a .tar file")
+    extract_dir = os.path.join(storage_dir, "extracted")
+    extract_archive(archive_path, extract_dir, format="tar")
 
     input_dir = extract_dir
     if len(sly.fs.get_subdirs(input_dir)) != 1:
